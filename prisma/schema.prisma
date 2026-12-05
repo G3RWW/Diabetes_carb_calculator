@@ -1,42 +1,123 @@
+// Duomenų modelis pagal Sistemos projektavimo dokumento 3.2.2 skyrių (3NF).
+// Data model follows the system architecture document, section 3.2.2.
+
 generator client {
-  provider        = "prisma-client-js"
+  provider = "prisma-client-js"
 }
+
 datasource db {
   provider = "postgresql"
 }
 
-model User {
-  id       String   @id @default(cuid())
-  email    String   @unique
-  password String
-  createdAt DateTime @default(now())
-  products Product[]
-  entries Entry[]
-}
-model Product {
-  id          String   @id @default(cuid())
-  barcode     String?  @unique
-  name        String
-  brand       String?
-  carbsPer100 Float
-  kcalPer100  Float?
-  source      String   // "openfoodfacts" | "manual"
-  userId     String? //null = benras | set = vartotojo sukurtas (null = shared | set = user created)
-  user       User?    @relation(fields: [userId], references: [id])
-  createdAt   DateTime @default(now())
-  entries     Entry[]
+model Role {
+  id    Int    @id @default(autoincrement()) @map("role_id")
+  name  String @unique @db.VarChar(30)
+  users User[]
+
+  @@map("roles")
 }
 
-model Entry {
-  id        String   @id @default(cuid())
-  product   Product? @relation(fields: [productId], references: [id])
-  productId String?
-  customName String?
-  customCarbsPer100 Float?
-  amountGrams Float
-  carbsTotal  Float
-  loggedAt    DateTime @default(now())
-  mealType    String?
-  userId      String
-  user        User     @relation(fields: [userId], references: [id])
+model User {
+  id             Int       @id @default(autoincrement()) @map("user_id")
+  email          String    @unique @db.VarChar(100)
+  passwordHash   String    @map("password_hash") @db.VarChar(255)
+  roleId         Int       @map("role_id")
+  role           Role      @relation(fields: [roleId], references: [id])
+  failedAttempts Int       @default(0) @map("failed_attempts") @db.SmallInt
+  lockedUntil    DateTime? @map("locked_until")
+  registeredAt   DateTime  @default(now()) @map("registered_at") @db.Date
+
+  settings Settings?
+  products Product[]
+  entries  DiaryEntry[]
+  backups  Backup[]
+
+  @@map("users")
+}
+
+model Settings {
+  id           Int      @id @default(autoincrement()) @map("settings_id")
+  userId       Int      @unique @map("user_id")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  carbUnitSize Int      @default(12) @map("carb_unit_size") @db.SmallInt
+  dailyGoal    Decimal? @map("daily_goal") @db.Decimal(5, 1)
+
+  @@map("settings")
+}
+
+model Source {
+  id       Int       @id @default(autoincrement()) @map("source_id")
+  name     String    @unique @db.VarChar(30)
+  products Product[]
+
+  @@map("sources")
+}
+
+model Product {
+  id        Int      @id @default(autoincrement()) @map("product_id")
+  name      String   @db.VarChar(150)
+  carbs100g Decimal  @map("carbs_100g") @db.Decimal(4, 1)
+  sourceId  Int      @map("source_id")
+  source    Source   @relation(fields: [sourceId], references: [id])
+  // null – bendras „Open Food Facts“ produktas; nustatytas – vartotojo sukurtas.
+  createdBy Int?     @map("created_by")
+  creator   User?    @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  barcodes Barcode[]
+  entries  DiaryEntry[]
+
+  @@index([name])
+  @@map("products")
+}
+
+model Barcode {
+  id        Int     @id @default(autoincrement()) @map("barcode_id")
+  code      String  @unique @db.VarChar(13)
+  productId Int     @map("product_id")
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("barcodes")
+}
+
+model Meal {
+  id      Int          @id @map("meal_id")
+  name    String       @unique @db.VarChar(20)
+  entries DiaryEntry[]
+
+  @@map("meals")
+}
+
+model DiaryEntry {
+  id        Int      @id @default(autoincrement()) @map("entry_id")
+  productId Int      @map("product_id")
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    Int      @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mealId    Int      @map("meal_id")
+  meal      Meal     @relation(fields: [mealId], references: [id])
+  entryDate DateTime @map("entry_date") @db.Date
+  amountG   Decimal  @map("amount_g") @db.Decimal(6, 1)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, entryDate])
+  @@map("diary_entries")
+}
+
+model SystemSetting {
+  id    Int    @id @default(autoincrement()) @map("setting_id")
+  name  String @unique @db.VarChar(50)
+  value String @db.VarChar(100)
+
+  @@map("system_settings")
+}
+
+model Backup {
+  id        Int      @id @default(autoincrement()) @map("backup_id")
+  adminId   Int?     @map("admin_id")
+  admin     User?    @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  fileName  String   @map("file_name") @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("backups")
 }

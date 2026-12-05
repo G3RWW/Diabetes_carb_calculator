@@ -1,33 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { apiUser } from "@/lib/session";
+import { SOURCE_MANUAL, toProductView } from "@/lib/products";
+import { validateProduct } from "@/lib/validation";
 
-export async function POST(request: NextRequest)
-{
-    const session = await auth();
+const BARCODE_TAKEN = "Šis brūkšninis kodas jau priskirtas kitam produktui. Nuskenuokite jį, kad atidarytumėte tą produktą.";
 
-    if (!session?.user?.id) 
-        {
-            return NextResponse.json({ error: "You must be logged in to add a product" },{ status: 401 });
-        }
+// F7: produkto sukūrimas ranka.
+export async function POST(request: NextRequest) {
+  const { user, error } = await apiUser();
+  if (error) return error;
 
-    const {name, carbsPer100} = await request.json();
+  const check = validateProduct(await request.json().catch(() => ({})));
+  if (!check.ok) return NextResponse.json({ error: check.error, field: check.field }, { status: 400 });
+  const { name, carbs100g, barcode } = check.value;
 
-    if (!name || carbsPer100 == null)
-    {
-        return NextResponse.json({ error: "Name or carbsPer100 is missing" }, { status: 400 });
+  try {
+    const product = await prisma.product.create({
+      data: {
+        name,
+        carbs100g,
+        sourceId: SOURCE_MANUAL,
+        createdBy: user.id,
+        ...(barcode ? { barcodes: { create: { code: barcode } } } : {}),
+      },
+      include: { barcodes: true },
+    });
+    return NextResponse.json(toProductView(product, user.id), { status: 201 });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return NextResponse.json({ error: BARCODE_TAKEN, field: "barcode" }, { status: 409 });
     }
-
-    const product = await prisma.product.create(
-        {
-            data: 
-            {
-                name,
-                carbsPer100,
-                source: "manual",
-                userId: session.user.id,
-            },
-        });
-
-    return NextResponse.json(product);
+    throw err;
+  }
 }
