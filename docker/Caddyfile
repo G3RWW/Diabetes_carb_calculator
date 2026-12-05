@@ -1,0 +1,8 @@
+# HTTPS (NF14). SITE_ADDRESS – domenas (pvz., skaiciuokle.example.lt) arba „localhost“.
+# Domenui sertifikatas gaunamas automatiškai (Let's Encrypt), localhost ir IP adresams –
+# vietinis Caddy sertifikatas.
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy app:3000
+}

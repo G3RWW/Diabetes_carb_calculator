@@ -1,88 +1,120 @@
-# Diabeto Skaičiuoklė
+# Angliavandenių skaičiuoklė
 
-A carb-tracking diary. Sign up, add food products (by barcode scan or manual entry), log how many grams you're eating, and it tracks the carbohydrate total for each entry.
+Nemokamas, savarankiškai talpinamas angliavandenių skaičiavimo dienoraštis sergantiems
+diabetu. Produktą galima rasti nuskenavus brūkšninį kodą, įvedus kodą ar pavadinimą; maistinė
+informacija gaunama iš „Open Food Facts“ ir saugoma vietinėje duomenų bazėje. Sistema
+apskaičiuoja angliavandenius pagal suvalgytą kiekį gramais (0,1 g tikslumu), rodo dienos ir
+valgymų sumas bei angliavandenių vienetus (AV) ir leidžia eksportuoti dienoraštį gydytojui.
 
-## Features
+> Sistema nėra medicinos priemonė: ji neteikia insulino dozavimo rekomendacijų, o tik
+> apskaičiuoja angliavandenių kiekį.
 
-- **Barcode scanning** — use your phone's camera to scan a product barcode, which looks it up automatically via [Open Food Facts](https://world.openfoodfacts.org/).
-- **Manual product entry** — add products by name and carbs-per-100g when a barcode isn't found or available.
-- **User accounts** — sign up with email/password. Barcode-sourced products are shared across all users; manually entered products and diary entries are private to each account.
-- **Diary/calculator** — pick a product, enter grams, and it computes and logs the carb total.
-- **Mobile-friendly** — responsive layout, works well on phones (where barcode scanning actually happens).
+## Diegimas savo serveryje (Docker Compose)
 
-## Requirements
-
-- [Node.js](https://nodejs.org/) 20 or newer
-- npm (comes with Node.js)
-
-## Setup
-
-1. Clone the repository and install dependencies:
+Reikia [Docker](https://docs.docker.com/engine/install/) su Compose priedu.
 
 ```bash
-git clone 
-cd diabeto_skaiciuokle
+git clone https://github.com/G3RWW/Diabetes_carb_calculator.git
+cd Diabetes_carb_calculator
+docker compose up -d
+```
+
+Programa pasiekiama adresu <https://localhost>. Paleidžiami keturi konteineriai:
+
+| Konteineris | Paskirtis |
+| --- | --- |
+| `db` | PostgreSQL 16 duomenų bazė (tomas `db-data`) |
+| `migrate` | pritaiko duomenų bazės migracijas ir baigia darbą |
+| `app` | Next.js programa |
+| `caddy` | HTTPS (NF14): domenui sertifikatas gaunamas automatiškai, `localhost` ir IP adresams naudojamas vietinis sertifikatas |
+
+**Pirmoji sukurta paskyra tampa administratoriaus paskyra.** Užsiregistruokite iškart po
+įdiegimo, o jei kitų vartotojų nereikia, administravimo lange išjunkite registraciją.
+
+Nebūtini nustatymai – `.env` failas šalia `docker-compose.yml` (žr. `.env.example`):
+
+| Kintamasis | Numatyta | Paskirtis |
+| --- | --- | --- |
+| `SITE_ADDRESS` | `localhost` | Domenas, pvz., `skaiciuokle.example.lt` (turi rodyti į serverį, atviri 80 ir 443 prievadai) |
+| `POSTGRES_PASSWORD` | `carbs` | Duomenų bazės slaptažodis (DB nepasiekiama iš išorės, bet rekomenduojama pakeisti prieš pirmą paleidimą) |
+| `AUTH_SECRET` | sugeneruojamas | Sesijų raktas; nenurodžius sugeneruojamas ir saugomas tome `app-data` |
+| `HTTP_PORT`, `HTTPS_PORT` | `80`, `443` | Išoriniai prievadai |
+
+Kamera naršyklėje veikia tik per HTTPS, todėl telefone atidarykite `https://` adresą (vietinio
+sertifikato atveju naršyklė parodys įspėjimą).
+
+### Atnaujinimas
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Migracijos pritaikomos automatiškai, vartotojų duomenys išlieka (NF13). Prieš atnaujinant
+rekomenduojama administravimo lange sukurti atsarginę kopiją.
+
+### Atsarginės kopijos
+
+Administravimo lange (**Administravimas → Atsarginės kopijos**) mygtukas „Sukurti kopiją“
+atsisiunčia visą duomenų bazę JSON failu, o „Atkurti“ pakeičia visus duomenis kopijos
+duomenimis. Netinkamas failas duomenų nepakeičia. Papildomai galima naudoti ir
+`docker compose exec db pg_dump -U carbs carbs > kopija.sql`.
+
+## Kūrimas
+
+Reikia Node.js 22 ir PostgreSQL 16.
+
+```bash
 npm install
-```
-
-2. Create your local environment file:
-
-```bash
-cp .env.example .env
-```
-
-(On Windows, use `copy .env.example .env`.)
-
-You'll need two variables in `.env`:
-DATABASE_URL="file:./dev.db"
-AUTH_SECRET="generate this — see below"
-
-Generate `AUTH_SECRET` with:
-
-```bash
-npx auth secret
-```
-
-3. Generate the Prisma client and create the database:
-
-```bash
-npx prisma generate
-npx prisma migrate dev
-```
-
-This creates a local `dev.db` file with the `User`, `Product`, and `Entry` tables — no accounts or products yet.
-
-4. Start the app:
-
-```bash
+cp .env.example .env              # nurodykite DATABASE_URL ir AUTH_SECRET (npx auth secret)
+npx prisma migrate deploy
 npm run dev
 ```
 
-5. Open [http://localhost:3000](http://localhost:3000). You'll be redirected to sign up / log in before using the app.
+| Komanda | Paskirtis |
+| --- | --- |
+| `npm run dev` | kūrimo serveris (<http://localhost:3000>) |
+| `npm run build && npm start` | produkcinis paleidimas |
+| `npm test` | vienetų testai (Vitest) |
+| `npm run test:coverage` | vienetų testai su verslo logikos padengimu (NF12, riba 60 %) |
+| `npm run lint`, `npm run typecheck` | statinė analizė |
+| `node tests/e2e/run.js` | E2E testai pagal testavimo atvejus TA1–TA17, žr. [tests/e2e/README.md](tests/e2e/README.md) |
 
-### Testing barcode scanning on your phone
+Skenavimą telefone kūrimo metu galima išbandyti su `npm run dev -- --experimental-https`
+ir `ALLOWED_DEV_ORIGINS=<kompiuterio IP>` (`.env`).
 
-Camera access requires HTTPS (or `localhost`, which a phone can't use directly over your local network). Run the dev server with:
+### Struktūra
 
-```bash
-npm run dev -- --experimental-https
-```
+| Kelias | Turinys |
+| --- | --- |
+| `lib/carbs.ts`, `lib/validation.ts`, `lib/lockout.ts`, `lib/csv.ts`, `lib/dates.ts` | verslo logika be priklausomybių (padengta vienetų testais) |
+| `lib/products.ts`, `lib/openfoodfacts.ts` | produktų paieška: vietinė DB → „Open Food Facts“, kešavimas (F5, F6, F19) |
+| `lib/diary.ts`, `lib/backup.ts`, `lib/accounts.ts` | dienoraštis, atsarginės kopijos, paskyros |
+| `app/` | langai L1–L12 ir REST API (`app/api`) |
+| `prisma/schema.prisma` | duomenų modelis pagal projektavimo dokumento 3.2.2 skyrių |
 
-Then open the `Network` URL it prints (e.g. `https://192.168.x.x:3000`) on your phone, on the same Wi-Fi network. Your phone's browser will warn about the self-signed certificate — this is expected in dev; proceed anyway.
+## Reikalavimų įgyvendinimas
 
-## Using the app
+| Reikalavimas | Kur įgyvendinta |
+| --- | --- |
+| F1, F2, NF16 registracija, prisijungimas, blokavimas po 5 bandymų 15 min. | `/signup`, `/login`, `auth.ts`, `lib/lockout.ts` |
+| F3, F4 skenavimas kamera ir kodas ranka | `/scan` |
+| F5, F19 paieška pagal kodą, kešavimas, veikimas be API | `/lookup/[kodas]`, `lib/products.ts` (langai L8, L8b) |
+| F6, F17 paieška pagal pavadinimą, paskutiniai 10 produktų | `/search` |
+| F7, F8 produkto kūrimas ir taisymas | `/products/new`, `/products/[id]/edit` |
+| F9, F10 įrašo pridėjimas, skaičiavimas 0,1 g tikslumu | `/products/[id]`, `lib/carbs.ts` |
+| F11, F12 įrašo redagavimas ir šalinimas | `/entries/[id]` |
+| F13, F14, NF3 dienos ir valgymų sumos, kalendorius | `/`, `/calendar` |
+| F15, F16 AV dydis, dienos tikslas ir įspėjimas | `/settings`, `/` |
+| F18 eksportas CSV | `/settings`, `/api/export` |
+| F20, NF13 registracijos valdymas, paskyros, atsarginės kopijos | `/admin` |
+| NF1, NF2, NF4 prisitaikanti sąsaja, 16 px šriftas, lietuvių kalba, kablelis | `app/globals.css`, `lib/carbs.ts` |
+| NF11 diegimas viena komanda | `docker-compose.yml`, `Dockerfile` |
+| NF14 slaptažodžių maišos (bcrypt), HTTPS | `lib/accounts.ts`, `docker/Caddyfile` |
+| NF15 BDAR: tik savo duomenys, paskyros ištrynimas, į OFF – tik kodas | `lib/session.ts`, `/api/account`, `lib/openfoodfacts.ts` |
 
-- **Sign up / Log in** — required before adding products or logging entries.
-- **Add a product** — via the **Add** page, either scan a barcode or enter details manually.
-  - Barcode-sourced products are visible to everyone.
-  - Manually entered products are private to your account.
-- **Log an entry** — from the home/calculator page, pick a product and enter grams; the carb total is calculated and saved to your diary.
+## Technologijos
 
-## Tech stack
-
-- Next.js (App Router, Turbopack)
-- Prisma + SQLite
-- Auth.js (NextAuth v5) — email/password authentication
-- bcrypt — password hashing
-- html5-qrcode — camera-based barcode scanning
-- TypeScript
+Next.js 16 (App Router), React 19, TypeScript, PostgreSQL + Prisma 7, Auth.js (NextAuth v5),
+bcrypt, html5-qrcode, Vitest, Playwright, Docker Compose, Caddy. Šriftas Inter įtrauktas į
+programą (`@fontsource-variable/inter`), todėl išoriniai šriftų serveriai nenaudojami.

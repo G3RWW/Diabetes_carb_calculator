@@ -1,50 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { apiUser } from "@/lib/session";
+import { lookupBarcode, toProductView } from "@/lib/products";
+import { validateBarcode } from "@/lib/validation";
 
-export async function GET(request: NextRequest) 
-{
-    const barcode = request.nextUrl.searchParams.get("barcode");
-    
-    if (!barcode) 
-        {
-            return NextResponse.json({ error: "Barcode is missing" }, { status: 400 });
-        }
+// F5, F19: produkto paieška pagal brūkšninį kodą (vietinė DB → „Open Food Facts“).
+export async function GET(request: NextRequest) {
+  const { user, error } = await apiUser();
+  if (error) return error;
 
-    const existing = await prisma.product.findUnique({where: { barcode },});
+  const check = validateBarcode(request.nextUrl.searchParams.get("barcode"));
+  if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
 
-    if (existing) 
-        {
-            return NextResponse.json(existing);
-        }
-
-    const offResponse = await fetch(`https://world.openfoodfacts.org/api/v0/product/${barcode}.json`);
-
-    const offData = await offResponse.json();
-
-    if (offData.status !== 1 || !offData.product)
-    {
-        return NextResponse.json ({ error: "Product not found" }, { status: 404 });
-    }
-
-    const carbs = offData.product.nutriments?.carbohydrates_100g;
-
-    if (typeof carbs !== "number")
-    {
-        return NextResponse.json({ error: "Carbohydrates data is missing" }, { status: 422 });
-    }
-
-    const product = await prisma.product.create(
-        {
-            data: 
-            {
-                barcode,
-                name: offData.product.product_name || offData.product.product_name_en ||offData.product.product_name_lt || "Nezinomas produktas",
-                brand: offData.product.brands || "Nezinomas gamintojas",
-                carbsPer100: carbs,
-                kcalPer100: offData.product.nutriments?.["energy-kcal_100g"] ?? null,
-                source: "openfoodfacts",
-            },
-        });
-
-    return NextResponse.json(product);
+  const result = await lookupBarcode(check.value);
+  switch (result.status) {
+    case "found":
+      return NextResponse.json({ ...toProductView(result.product, user.id), fromCache: result.fromCache });
+    case "incomplete":
+      return NextResponse.json(
+        { error: "Šio produkto duomenys neišsamūs: trūksta angliavandenių kiekio. Įveskite jį ranka.", name: result.name },
+        { status: 422 },
+      );
+    case "not_found":
+      return NextResponse.json({ error: "Produktas nerastas." }, { status: 404 });
+    case "unavailable":
+      return NextResponse.json(
+        { error: "Nepavyko prisijungti prie „Open Food Facts“. Bandykite dar kartą arba įveskite produkto duomenis patys." },
+        { status: 503 },
+      );
+  }
 }

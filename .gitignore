@@ -47,3 +47,5 @@ dev.db
 *.db-journal
 
 certificates
+# testų rezultatai
+/tests/e2e/output
