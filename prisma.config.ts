@@ -9,6 +9,9 @@ export default defineConfig({
     path: "prisma/migrations",
   },
   datasource: {
-    url: process.env["DATABASE_URL"]!,
+    // Migracijoms reikia tiesioginio (ne telkinio) ryšio, jei platforma jį pateikia (Vercel/Neon).
+    url: (process.env["DATABASE_URL_UNPOOLED"] ||
+      process.env["POSTGRES_URL_NON_POOLING"] ||
+      process.env["DATABASE_URL"])!,
   },
 });
