@@ -2,6 +2,8 @@
 -- Moves to the data model from the system architecture document and carries
 -- existing users, products and diary entries over (NF13: no data loss on upgrade).
 
+BEGIN;
+
 -- CreateTable
 CREATE TABLE "roles" (
     "role_id" SERIAL NOT NULL,
@@ -178,9 +180,14 @@ INSERT INTO "system_settings" ("name", "value") VALUES ('registration_enabled', 
 ALTER TABLE "users" ADD COLUMN "legacy_id" TEXT;
 ALTER TABLE "products" ADD COLUMN "legacy_id" TEXT;
 
--- The earliest account becomes the administrator.
+-- The earliest account becomes the administrator. Emails are stored lower-case, as the login
+-- form normalizes them. If old accounts differ only by case, the one already in lower case (or
+-- else the oldest) gets the normalized address and the others keep theirs as typed.
 INSERT INTO "users" ("email", "password_hash", "role_id", "registered_at", "legacy_id")
-SELECT LEFT(u."email", 100), u."password",
+SELECT LEFT(CASE WHEN ROW_NUMBER() OVER (PARTITION BY lower(btrim(u."email"))
+                                         ORDER BY (u."email" = lower(btrim(u."email"))) DESC, u."createdAt") = 1
+                 THEN lower(btrim(u."email")) ELSE u."email" END, 100),
+       u."password",
        CASE WHEN ROW_NUMBER() OVER (ORDER BY u."createdAt") = 1 THEN 2 ELSE 1 END,
        (u."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Vilnius')::date,
        u."id"
@@ -239,3 +246,5 @@ ALTER TABLE "products" DROP COLUMN "legacy_id";
 DROP TABLE "Entry";
 DROP TABLE "Product";
 DROP TABLE "User";
+
+COMMIT;

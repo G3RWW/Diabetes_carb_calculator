@@ -60,6 +60,19 @@ atsisiunčia visą duomenų bazę JSON failu, o „Atkurti“ pakeičia visus du
 duomenimis. Netinkamas failas duomenų nepakeičia. Papildomai galima naudoti ir
 `docker compose exec db pg_dump -U carbs carbs > kopija.sql`.
 
+## Diegimas „Vercel“
+
+Projektas veikia ir „Vercel“ su išorine PostgreSQL duomenų baze (pvz., „Neon“). Reikalingi
+aplinkos kintamieji: `DATABASE_URL` ir `AUTH_SECRET` (jei yra, migracijoms naudojamas
+tiesioginis `DATABASE_URL_UNPOOLED` / `POSTGRES_URL_NON_POOLING`).
+
+Vercel paleidžia `npm run vercel-build` (`scripts/vercel-build.mjs`): produkcijos diegimo metu
+pirmiausia pritaikomos DB migracijos, tada kompiliuojama programa. Jei DB sukurta be migracijų
+istorijos (`prisma db push`), pradinė migracija pažymima kaip pritaikyta automatiškai. Peržiūros
+(preview) diegimai migracijų nevykdo, kad nepakeistų bendros DB dar nesujungtu kodu
+(priverstinai – `MIGRATE_ON_BUILD=1`). Migracija vykdoma vienoje transakcijoje: nepavykus
+duomenys lieka nepakeisti, o diegimas nutraukiamas.
+
 ## Kūrimas
 
 Reikia Node.js 22 ir PostgreSQL 16.
