@@ -51,7 +51,7 @@ describe("OFF API", () => {
       "fetch",
       vi.fn(() =>
         json({
-          products: [
+          hits: [
             { code: "4770001234567", product_name: "Jogurtas", nutriments: { carbohydrates_100g: 12.5 } },
             { code: "abc", product_name: "Blogas" },
           ],
@@ -59,5 +59,17 @@ describe("OFF API", () => {
       ),
     );
     expect(await searchProducts("jogurtas")).toEqual([{ barcode: "4770001234567", name: "Jogurtas", carbs100g: 12.5 }]);
+  });
+  it("F6: paieškos API žymės ir užklausos simboliai", async () => {
+    const fetchMock = vi.fn<(url: string) => Promise<Response>>(() =>
+      json({ hits: [{ code: "4770207042603", product_name: "Jogurtas", brands: ["xx:Vilkyškių pieninė"] }] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await searchProducts("jogurtas: 3,2%")).toEqual([
+      { barcode: "4770207042603", name: "Jogurtas (Vilkyškių pieninė)", carbs100g: null },
+    ]);
+    const url = new URL(fetchMock.mock.calls[0][0]);
+    expect(url.pathname).toBe("/search");
+    expect(url.searchParams.get("q")).toBe("jogurtas\\: 3,2%");
   });
 });

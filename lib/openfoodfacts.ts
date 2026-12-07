@@ -2,6 +2,9 @@
 // NF15: į API siunčiamas tik brūkšninis kodas arba paieškos tekstas – jokių vartotojo duomenų.
 
 const BASE_URL = process.env.OFF_BASE_URL || "https://world.openfoodfacts.org";
+// Paieška pagal pavadinimą – oficiali OFF paieškos paslauga („search-a-licious“). Senoji
+// /cgi/search.pl paieška nuo 2026 m. leidžiama tik prisijungusiems OFF vartotojams.
+const SEARCH_URL = process.env.OFF_SEARCH_URL || process.env.OFF_BASE_URL || "https://search.openfoodfacts.org";
 const TIMEOUT_MS = Number(process.env.OFF_TIMEOUT_MS || 4000);
 // OFF prašo identifikuoti programą; nurodomas tik programos pavadinimas.
 const USER_AGENT = "AngliavandeniuSkaiciuokle/1.0 (self-hosted)";
@@ -25,17 +28,18 @@ type RawProduct = {
   product_name?: string;
   product_name_lt?: string;
   product_name_en?: string;
-  brands?: string;
+  /** Produkto API grąžina tekstą, paieškos API – žymių masyvą (pvz., „xx:Alma“). */
+  brands?: string | string[];
   quantity?: string;
   nutriments?: Record<string, unknown>;
 };
 
 const FIELDS = "code,product_name,product_name_lt,product_name_en,brands,quantity,nutriments";
 
-async function request(path: string): Promise<unknown> {
+async function request(url: string): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetch(`${BASE_URL}${path}`, {
+    res = await fetch(url, {
       headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
@@ -58,7 +62,8 @@ export function parseOffProduct(raw: RawProduct, barcode?: string): OffProduct |
   if (!code) return null;
   const baseName =
     raw.product_name_lt?.trim() || raw.product_name?.trim() || raw.product_name_en?.trim() || "";
-  const brand = raw.brands?.split(",")[0]?.trim();
+  const firstBrand = Array.isArray(raw.brands) ? raw.brands[0] : raw.brands?.split(",")[0];
+  const brand = firstBrand?.replace(/^[a-z]{2}:/, "").trim() || undefined;
   let name = baseName || brand || "Nežinomas produktas";
   if (baseName && brand && !baseName.toLowerCase().includes(brand.toLowerCase())) {
     name = `${baseName} (${brand})`;
@@ -77,7 +82,7 @@ export function parseOffProduct(raw: RawProduct, barcode?: string): OffProduct |
 /** Produktas pagal brūkšninį kodą; null – produkto nėra. Meta OffUnavailableError. */
 export async function getProduct(barcode: string): Promise<OffProduct | null> {
   const data = (await request(
-    `/api/v2/product/${encodeURIComponent(barcode)}?fields=${FIELDS}`,
+    `${BASE_URL}/api/v2/product/${encodeURIComponent(barcode)}?fields=${FIELDS}`,
   )) as { status?: number; product?: RawProduct } | null;
   if (!data || data.status !== 1 || !data.product) return null;
   return parseOffProduct(data.product, barcode);
@@ -86,15 +91,18 @@ export async function getProduct(barcode: string): Promise<OffProduct | null> {
 /** Paieška pagal pavadinimą. Meta OffUnavailableError. */
 export async function searchProducts(text: string, limit = 10): Promise<OffProduct[]> {
   const params = new URLSearchParams({
-    search_terms: text,
-    search_simple: "1",
-    action: "process",
-    json: "1",
+    q: escapeQuery(text),
     page_size: String(limit),
+    langs: "lt,en",
     fields: FIELDS,
   });
-  const data = (await request(`/cgi/search.pl?${params}`)) as { products?: RawProduct[] } | null;
-  return (data?.products ?? [])
+  const data = (await request(`${SEARCH_URL}/search?${params}`)) as { hits?: RawProduct[] } | null;
+  return (data?.hits ?? [])
     .map((p) => parseOffProduct(p))
     .filter((p): p is OffProduct => p !== null && /^(\d{8}|\d{13})$/.test(p.barcode));
+}
+
+/** Paieškos užklausos sintaksės simboliai ieškomi kaip paprastas tekstas. */
+function escapeQuery(text: string) {
+  return text.replace(/[+\-=&|!(){}[\]^"~*?:\\/<>]/g, (c) => `\\${c}`);
 }

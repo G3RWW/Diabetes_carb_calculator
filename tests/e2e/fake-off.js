@@ -20,12 +20,12 @@ http.createServer((req, res) => {
     const p = products[m[1]];
     return res.end(JSON.stringify(p ? { status: 1, product: p } : { status: 0 }));
   }
-  if (url.pathname === "/cgi/search.pl") {
-    const q = (url.searchParams.get("search_terms") || "").toLowerCase();
-    const list = Object.entries(products)
+  if (url.pathname === "/search") {
+    const q = (url.searchParams.get("q") || "").toLowerCase();
+    const hits = Object.entries(products)
       .filter(([, p]) => p.product_name.toLowerCase().includes(q.slice(0, 4)))
-      .map(([code, p]) => ({ code, ...p }));
-    return res.end(JSON.stringify({ products: list }));
+      .map(([code, p]) => ({ code, ...p, brands: p.brands ? [`xx:${p.brands}`] : undefined }));
+    return res.end(JSON.stringify({ hits, count: hits.length }));
   }
   res.statusCode = 404; res.end("{}");
 }).listen(4010, () => console.log("fake OFF on 4010"));
