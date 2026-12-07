@@ -94,7 +94,7 @@ export function AccountsCard({ users, currentUserId }: { users: UserRow[]; curre
         </div>
       )}
       <div className="table-wrap">
-        <table className="table">
+        <table className="table table-stack">
           <thead>
             <tr>
               <th>El. paštas</th>
@@ -108,9 +108,12 @@ export function AccountsCard({ users, currentUserId }: { users: UserRow[]; curre
           <tbody>
             {users.map((u) => (
               <tr key={u.id}>
-                <td style={{ wordBreak: "break-all" }}>{u.email}</td>
-                <td style={{ whiteSpace: "nowrap" }}>{u.registeredAt}</td>
-                <td>
+                <td className="cell-main">{u.email}</td>
+                <td className="cell-sub" style={{ whiteSpace: "nowrap" }}>
+                  <span className="cell-label">Sukurta </span>
+                  {u.registeredAt}
+                </td>
+                <td className="cell-sub">
                   {u.id === currentUserId ? (
                     u.isAdmin ? "Administratorius" : "Vartotojas"
                   ) : (
@@ -119,7 +122,7 @@ export function AccountsCard({ users, currentUserId }: { users: UserRow[]; curre
                     </button>
                   )}
                 </td>
-                <td style={{ textAlign: "right" }}>
+                <td className="cell-actions" style={{ textAlign: "right" }}>
                   {u.id !== currentUserId && (
                     <button type="button" className="btn btn-danger" onClick={() => setConfirmId(u.id)}>
                       Šalinti

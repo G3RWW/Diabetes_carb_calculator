@@ -710,6 +710,46 @@ select.input {
 .table-wrap {
   overflow-x: auto;
 }
+.table-stack .cell-main {
+  overflow-wrap: anywhere;
+}
+.table-stack .cell-label {
+  display: none;
+}
+/* NF1: siaurame ekrane paskyrų lentelės eilutė rodoma kaip kortelė, be horizontalaus slinkimo. */
+@media (max-width: 600px) {
+  .table-stack thead {
+    display: none;
+  }
+  .table-stack tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 12px;
+    row-gap: 2px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .table-stack td {
+    padding: 0;
+    border: 0;
+  }
+  .table-stack .cell-main {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+  .table-stack .cell-sub {
+    grid-column: 1;
+    color: var(--muted);
+  }
+  .table-stack .cell-label {
+    display: inline;
+  }
+  .table-stack .cell-actions {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+    align-self: center;
+  }
+}
 
 .sr-only {
   position: absolute;
